@@ -11,7 +11,7 @@ from agent.utils.secrets import SecretsManager
 logger = logging.getLogger(__name__)
 
 # if os.environ.get("DEBUG_MODE",False):
-if SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
+if SecretsManager.get("LOG_LEVEL") and SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
     logger.setLevel(logging.DEBUG)
 
 

@@ -9,18 +9,20 @@ from __future__ import annotations
 
 import base64
 import logging
-from langfuse._client.resource_manager import LangfuseResourceManager
+
 from langfuse import Langfuse
+from langfuse._client.resource_manager import LangfuseResourceManager
 from langfuse.langchain import CallbackHandler
 
 # import os
 from agent.utils.secrets import SecretsManager
 
 logger = logging.getLogger(__name__)
-if SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
+if SecretsManager.get("LOG_LEVEL") and SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
     logger.setLevel(logging.DEBUG)
 
 _langfuse_handler: object | None = None
+
 
 def _log_langfuse_effective_config(*, public_key: str) -> None:
     """Log effective Langfuse resource-manager and batch-processor config."""

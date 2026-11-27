@@ -136,7 +136,7 @@ if SecretsManager.load():
     logger.info("SECRETS LOADED")
 
 # if os.environ.get("DEBUG_MODE", False):
-if SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
+if SecretsManager.get("LOG_LEVEL") and SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
     logger.setLevel(logging.DEBUG)
 
 
