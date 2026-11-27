@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import logging
-from collections.abc import Callable
 from langfuse._client.resource_manager import LangfuseResourceManager
 from langfuse import Langfuse
 from langfuse.langchain import CallbackHandler
@@ -18,7 +17,7 @@ from langfuse.langchain import CallbackHandler
 from agent.utils.secrets import SecretsManager
 
 logger = logging.getLogger(__name__)
-if SecretsManager.get("DEBUG_MODE") in ("1", "true", "True", "on", "yes"):
+if SecretsManager.get("LOG_LEVEL").lower().strip() == "debug":
     logger.setLevel(logging.DEBUG)
 
 _langfuse_handler: object | None = None
