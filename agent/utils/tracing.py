@@ -9,13 +9,54 @@ from __future__ import annotations
 
 import base64
 import logging
+from collections.abc import Callable
+from langfuse._client.resource_manager import LangfuseResourceManager
+from langfuse import Langfuse
+from langfuse.langchain import CallbackHandler
 
 # import os
 from agent.utils.secrets import SecretsManager
 
 logger = logging.getLogger(__name__)
+if SecretsManager.get("DEBUG_MODE") in ("1", "true", "True", "on", "yes"):
+    logger.setLevel(logging.DEBUG)
 
 _langfuse_handler: object | None = None
+
+def _log_langfuse_effective_config(*, public_key: str) -> None:
+    """Log effective Langfuse resource-manager and batch-processor config."""
+
+    try:
+        instance = LangfuseResourceManager._instances.get(public_key)
+        if instance is None:
+            logger.warning(
+                "Langfuse effective config unavailable: no resource manager instance for public_key=%s",
+                public_key,
+            )
+            return
+
+        rm_config = {
+            "flush_at": getattr(instance, "flush_at", None),
+            "flush_interval": getattr(instance, "flush_interval", None),
+            "timeout": getattr(instance, "timeout", None),
+        }
+        logger.debug("Langfuse effective resource manager config: %s", rm_config)
+
+        tracer_provider = getattr(instance, "tracer_provider", None)
+        active = getattr(tracer_provider, "_active_span_processor", None)
+        span_processors = getattr(active, "_span_processors", [])
+        for sp in span_processors:
+            batch_processor = getattr(sp, "_batch_processor", None)
+            if batch_processor is None:
+                continue
+            logger.debug(
+                "Langfuse effective BatchSpanProcessor: max_export_batch_size=%s schedule_delay_millis=%s exporter=%s",
+                getattr(batch_processor, "_max_export_batch_size", None),
+                getattr(batch_processor, "_schedule_delay_millis", None),
+                type(getattr(batch_processor, "_exporter", None)).__name__,
+            )
+    except Exception as exc:
+        logger.warning("Failed to log Langfuse effective config: %s", exc)
 
 
 def _build_otlp_exporter(*, compression: str | None = None) -> object | None:
@@ -104,7 +145,7 @@ def _wrap_internal_exporter_with_diagnostics() -> None:
         old = bp._exporter
         if isinstance(old, SizeDiagnosticsExporter):
             continue
-        logger.info("Wrapping OTLP exporter with SizeDiagnosticsExporter")
+        logger.debug("Wrapping OTLP exporter with SizeDiagnosticsExporter")
         bp._exporter = SizeDiagnosticsExporter(old)
         replaced = True
     if not replaced:
@@ -116,18 +157,15 @@ def get_langfuse_handler() -> object | None:
     if _langfuse_handler is not None:
         return _langfuse_handler
 
-    secret_key = SecretsManager.get("LANGFUSE_SECRET_KEY")
+    # if not bool(os.environ.get("LANGFUSE_SECRET_KEY") and os.environ.get("LANGFUSE_PUBLIC_KEY")):
     public_key = SecretsManager.get("LANGFUSE_PUBLIC_KEY")
-    if not secret_key or not public_key:
+    secret_key = SecretsManager.get("LANGFUSE_SECRET_KEY")
+    if not bool(secret_key and public_key):
         return None
 
     base_url = (SecretsManager.get("LANGFUSE_BASE_URL") or "https://cloud.langfuse.com").rstrip("/")
 
     try:
-        from langfuse import Langfuse
-        from langfuse.langchain import CallbackHandler
-
-        # Pre-initialize with explicit params so get_client() finds it
         Langfuse(
             public_key=public_key,
             secret_key=secret_key,
@@ -147,6 +185,7 @@ def get_langfuse_handler() -> object | None:
             logger.info("LangfuseAttributesProcessor added to tracer provider")
 
         _wrap_internal_exporter_with_diagnostics()
+        _log_langfuse_effective_config(public_key=public_key)
     except Exception as exc:
         logger.warning("Failed to initialize Langfuse handler: %s", exc)
         _langfuse_handler = None
